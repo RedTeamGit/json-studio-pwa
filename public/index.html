@@ -41,6 +41,13 @@
         <input id="file" type="file" accept=".json,.jsonc,.jsonl,.ndjson,application/json,application/jsonc,application/x-ndjson,text/plain" hidden>
       </div>
     </div>
+    <aside id="update-notice" class="update-notice" aria-label="App update" hidden>
+      <span class="update-copy"><span data-icon="download"></span><span id="update-message" role="status"></span></span>
+      <div class="update-actions">
+        <button id="update-later" class="button compact" type="button">Later</button>
+        <button id="update-restart" class="button compact primary" type="button">Restart now</button>
+      </div>
+    </aside>
     <div id="workspace" class="workspace">
       <section class="panel source-panel" aria-labelledby="source-title">
         <div class="panel-header">

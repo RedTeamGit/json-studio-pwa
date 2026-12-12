@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { build } from 'esbuild';
 
@@ -22,3 +23,18 @@ const licenses = await Promise.all(Object.entries(packages)
     return `${name} ${version}\n${text.trimEnd()}`;
   }));
 await writeFile('public/vendor-LICENSES.txt', licenses.join('\n\n---\n\n') + '\n');
+
+const { version } = packages[''];
+const workerPath = 'public/sw.js';
+const previousWorker = await readFile(workerPath, 'utf8');
+const buildStamp = /^const buildId = '[^']+';/m;
+if (!buildStamp.test(previousWorker)) throw new Error('Missing build identifier in the service worker.');
+const workerSource = previousWorker.replace(buildStamp, "const buildId = 'development';");
+const fingerprint = createHash('sha256').update(workerSource);
+const assets = await readdir('public', { withFileTypes: true });
+const names = assets.filter((entry) => entry.isFile() && entry.name !== 'sw.js').map((entry) => entry.name).sort();
+for (const name of names) {
+  fingerprint.update(name).update('\0').update(await readFile(`public/${name}`)).update('\0');
+}
+const buildId = `${version}+${fingerprint.digest('hex').slice(0, 12)}`;
+await writeFile(workerPath, workerSource.replace(buildStamp, `const buildId = '${buildId}';`));

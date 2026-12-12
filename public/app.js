@@ -2,6 +2,7 @@ import { formatDocument, formatSelection, hasJsonLinesExtension, parseDocument, 
 import { icon } from './icons.js';
 import { buildExampleQuery, exampleContext, selectNodes } from './query.js';
 import { compileSchema, validateDocument } from './schema.js';
+import { restoreRestartState, setupUpdates } from './updates.js';
 
 const sample = {
   name: 'JSON Studio',
@@ -49,6 +50,7 @@ let expression = '';
 let selection = null;
 let examples = null;
 let schemaValidator = null;
+let activeSchemaSource = '';
 
 function storage(key, value) {
   try {
@@ -645,6 +647,7 @@ byId('schema-form').addEventListener('submit', (event) => {
   const source = byId('schema-input').value;
   try {
     schemaValidator = compileSchema(source);
+    activeSchemaSource = source;
     storage('json-studio-schema', source);
     setSchemaMessage('');
     updateSchemaResults();
@@ -654,6 +657,7 @@ byId('schema-form').addEventListener('submit', (event) => {
 });
 byId('schema-remove').addEventListener('click', () => {
   schemaValidator = null;
+  activeSchemaSource = '';
   byId('schema-input').value = '';
   storage('json-studio-schema', '');
   setSchemaMessage('');
@@ -776,24 +780,49 @@ document.addEventListener('drop', (event) => {
 
 setTheme(storage('json-studio-theme') === 'light' ? 'light' : 'dark');
 if (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) byId('install').hidden = true;
-const savedSource = storage('json-studio-source');
-const savedSchema = storage('json-studio-schema');
+const restarted = restoreRestartState();
+const savedSource = restarted?.source ?? storage('json-studio-source');
+const savedSchema = restarted?.schema ?? storage('json-studio-schema');
 if (savedSchema) {
-  byId('schema-input').value = savedSchema;
   try {
     schemaValidator = compileSchema(savedSchema);
+    activeSchemaSource = savedSchema;
   } catch (error) {
     setSchemaMessage(error.message);
   }
 }
+byId('schema-input').value = restarted?.schemaDraft ?? savedSchema ?? '';
 setSource(
   savedSource ?? sampleText,
-  storage('json-studio-filename') ?? (savedSource == null ? 'sample.json' : 'document.json'),
-  storage('json-studio-format') ?? 'auto',
+  restarted?.fileName ?? storage('json-studio-filename') ?? (savedSource == null ? 'sample.json' : 'document.json'),
+  restarted?.format ?? storage('json-studio-format') ?? 'auto',
 );
+if (restarted) {
+  storage('json-studio-schema', activeSchemaSource);
+  input.setSelectionRange(restarted.selectionStart, restarted.selectionEnd);
+  search.value = restarted.search;
+  expression = restarted.expression;
+  queryInput.value = restarted.queryDraft;
+  queryPanel.hidden = !restarted.queryOpen;
+  byId('query-toggle').setAttribute('aria-expanded', String(restarted.queryOpen));
+  if (restarted.queryOpen) updateExamples();
+  evaluateQuery();
+  useMode(restarted.mode === 'raw' ? 'raw' : 'tree');
+}
 window.launchQueue?.setConsumer(({ files = [] }) => {
   readFile(files[0]);
 });
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').catch((error) => console.warn('Offline setup failed:', error));
-}
+setupUpdates(() => ({
+  source: input.value,
+  fileName,
+  format: formatControl.value,
+  selectionStart: input.selectionStart,
+  selectionEnd: input.selectionEnd,
+  schema: activeSchemaSource,
+  schemaDraft: byId('schema-input').value,
+  search: search.value,
+  expression,
+  queryDraft: queryInput.value,
+  queryOpen: !queryPanel.hidden,
+  mode,
+})).catch((error) => console.warn('Offline setup failed:', error));
