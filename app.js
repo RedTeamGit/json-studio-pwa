@@ -343,10 +343,11 @@ function reformat(compact) {
   update();
 }
 
-async function readFile(file) {
-  if (!file) return;
+async function readFile(fileOrHandle) {
+  if (!fileOrHandle) return;
   const revision = ++importRevision;
   try {
+    const file = 'getFile' in fileOrHandle ? await fileOrHandle.getFile() : fileOrHandle;
     const source = await file.text();
     if (revision !== importRevision) return;
     setSource(source, file.name);
@@ -790,6 +791,9 @@ setSource(
   storage('json-studio-filename') ?? (savedSource == null ? 'sample.json' : 'document.json'),
   storage('json-studio-format') ?? 'auto',
 );
+window.launchQueue?.setConsumer(({ files = [] }) => {
+  readFile(files[0]);
+});
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch((error) => console.warn('Offline setup failed:', error));
 }
