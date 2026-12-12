@@ -17,7 +17,9 @@ Formatting and export retain the original number literals and duplicate keys. JS
 1. Open [JSON Studio](https://redteamgit.github.io/json-studio-pwa/) in a supported desktop browser such as Chrome or Edge and choose **Install app**.
 2. In your file manager, right-click a `.json`, `.jsonc`, `.jsonl`, or `.ndjson` file and choose **Open with → JSON Studio**. Allow file opening if the browser asks. Use your OS settings if you want JSON Studio as the default.
 
-If you installed an older version and JSON Studio is missing from **Open with**, reopen the app online so the browser can update it. Reinstall it from the live site if the file association still does not appear. You can still use **Open file** or drag and drop in browsers without OS file handling. [Browser compatibility](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest/Reference/file_handlers#browser_compatibility)
+If JSON Studio is missing from **Open with** on Windows, check **Open with → Choose another app** for the full list. If it is absent there too, close the app and reopen it online so the browser can update its file associations. In Chrome, open `chrome://apps`, right-click **JSON Studio**, select **App settings**, and check that file handling is enabled. If the installed app still has no file associations, reinstall it from the live site. If the uninstall dialog offers to clear site data, leave that box unchecked to keep your saved document and schema.
+
+Use **Open file** or drag and drop in browsers without OS file handling. [Browser compatibility](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest/Reference/file_handlers#browser_compatibility)
 
 ## Run locally
 
