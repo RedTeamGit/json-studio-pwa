@@ -108,6 +108,11 @@ h1, h2, p { margin: 0; }
 h1 { font-size: 36px; line-height: 1.17; font-weight: 720; letter-spacing: -1.25px; }
 .intro p { margin-top: 8px; color: var(--muted); font-size: 14px; }
 .intro-actions { gap: 9px; padding-bottom: 1px; }
+.update-notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: -12px 0 16px; padding: 8px 10px 8px 13px; background: var(--bar); border: 1px solid var(--line); border-radius: 9px; }
+.update-copy, .update-actions { display: flex; align-items: center; gap: 8px; }
+.update-copy { color: var(--text); font-size: 13px; }
+.update-copy > span[data-icon] { color: var(--accent); }
+.update-actions { margin-left: auto; }
 .workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.025fr); gap: 16px; height: clamp(550px, calc(100dvh - 258px), 900px); position: relative; }
 .panel { min-width: 0; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--panel); box-shadow: 0 10px 23px #00000010; }
 .panel-header { height: 56px; flex: 0 0 56px; padding: 0 13px 0 16px; display: flex; justify-content: space-between; align-items: center; gap: 8px; background: var(--bar); border-bottom: 1px solid var(--line); }

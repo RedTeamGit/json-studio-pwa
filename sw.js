@@ -1,8 +1,9 @@
-const cacheName = `json-studio:${self.registration.scope}:v5`;
+const buildId = '1.2.0+3e8726c74ae7';
+const cacheName = `json-studio:${self.registration.scope}:${buildId}`;
 const manifestUrl = new URL('./manifest.webmanifest', self.registration.scope).href;
 const assets = [
   './', './index.html', './styles.css', './app.js', './json.js', './icons.js',
-  './query.js', './schema.js', './vendor.js',
+  './query.js', './schema.js', './updates.js', './vendor.js',
   './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png',
   './inter.woff2', './ibm-plex-mono.woff2',
 ];
@@ -12,6 +13,12 @@ self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(
     assets.map((asset) => new Request(new URL(asset, self.registration.scope), { cache: 'reload' })),
   )));
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'ACTIVATE_UPDATE' && event.source?.url?.startsWith(self.registration.scope)) {
+    event.waitUntil(self.skipWaiting());
+  }
 });
 
 self.addEventListener('activate', (event) => {
