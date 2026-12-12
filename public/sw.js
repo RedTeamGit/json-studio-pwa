@@ -1,0 +1,35 @@
+const cacheName = `json-studio:${self.registration.scope}:v3`;
+const assets = [
+  './', './index.html', './styles.css', './app.js', './json.js', './icons.js',
+  './query.js', './schema.js', './vendor.js',
+  './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png',
+  './inter.woff2', './ibm-plex-mono.woff2',
+];
+const urls = new Set(assets.map((path) => new URL(path, self.registration.scope).href));
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(
+    assets.map((asset) => new Request(new URL(asset, self.registration.scope), { cache: 'reload' })),
+  )));
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    const names = await caches.keys();
+    const prefix = `json-studio:${self.registration.scope}:`;
+    await Promise.all(names.filter((name) => name.startsWith(prefix) && name !== cacheName).map((name) => caches.delete(name)));
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  url.search = '';
+  if (!urls.has(url.href)) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(cacheName);
+    return (await cache.match(url.href)) ?? fetch(request);
+  })());
+});
