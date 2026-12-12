@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101217">
+  <meta name="description" content="Inspect, edit, format, and search JSON in a private, offline workspace.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>JSON Studio — JSON Viewer</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <a class="brand" href="./" aria-label="JSON Studio home">
+        <span class="brand-icon" data-icon="braces"></span>
+        <span>JSON<span class="brand-secondary"> Studio</span></span>
+      </a>
+      <div class="header-actions">
+        <button id="shortcuts" class="icon-button" aria-label="Keyboard shortcuts" title="Keyboard shortcuts" data-icon="keyboard"></button>
+        <button id="theme" class="icon-button" aria-label="Switch to light theme" title="Switch theme" data-icon="sun"></button>
+        <span class="header-divider"></span>
+        <button id="install" class="button install-button"><span data-icon="install"></span>Install app</button>
+      </div>
+    </div>
+  </header>
+  <main class="main">
+    <div class="intro">
+      <div>
+        <h1>JSON Viewer</h1>
+        <p>Inspect, format, and explore your JSON in one place.</p>
+      </div>
+      <div class="intro-actions">
+        <button id="schema-button" class="button"><span data-icon="shield"></span>Schema<span id="schema-indicator" class="schema-indicator" hidden></span></button>
+        <button id="sample" class="button"><span data-icon="file-code"></span>Load sample</button>
+        <button id="open" class="button primary"><span data-icon="folder"></span>Open file</button>
+        <input id="file" type="file" accept=".json,.jsonc,.jsonl,.ndjson,application/json,application/jsonc,application/x-ndjson,text/plain" hidden>
+      </div>
+    </div>
+    <div id="workspace" class="workspace">
+      <section class="panel source-panel" aria-labelledby="source-title">
+        <div class="panel-header">
+          <div class="panel-title"><span class="source-icon" data-icon="code"></span><h2 id="source-title">JSON Input</h2></div>
+          <div class="panel-actions">
+            <button id="format" class="button compact" title="Format JSON"><span data-icon="align"></span>Format</button>
+            <button id="minify" class="button compact" title="Minify JSON"><span data-icon="minimize"></span>Minify</button>
+            <span class="action-divider"></span>
+            <button id="clear" class="icon-button small" title="Clear input" aria-label="Clear input" data-icon="trash"></button>
+          </div>
+        </div>
+        <div class="editor-body">
+          <div id="gutter" class="gutter" aria-hidden="true"><div id="line-numbers"></div></div>
+          <div class="editor-stack">
+            <pre id="highlight" class="editor-layer highlight" aria-hidden="true"></pre>
+            <textarea id="input" class="editor-layer input" aria-label="JSON input" placeholder="Paste or type JSON here…" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off"></textarea>
+          </div>
+        </div>
+        <div class="panel-footer">
+          <span id="validation" class="validation" role="status"></span>
+          <div class="source-meta">
+            <span id="source-stats" class="source-stats"></span>
+            <select id="input-format" aria-label="Input format" title="Input format">
+              <option value="auto">Auto</option>
+              <option value="json">JSON</option>
+              <option value="jsonc">JSONC</option>
+              <option value="jsonl">JSON Lines</option>
+            </select>
+          </div>
+        </div>
+      </section>
+      <section class="panel result-panel" aria-label="JSON output">
+        <div class="panel-header">
+          <div class="tabs" role="tablist" aria-label="Output view">
+            <button id="tree-tab" class="tab" role="tab" aria-controls="output" aria-selected="true"><span data-icon="tree"></span>Tree View</button>
+            <button id="raw-tab" class="tab" role="tab" aria-controls="output" aria-selected="false" tabindex="-1"><span data-icon="braces"></span>Raw</button>
+          </div>
+          <div class="panel-actions output-actions">
+            <button id="copy" class="icon-button small" title="Copy output" aria-label="Copy output" data-icon="copy"></button>
+            <button id="download" class="icon-button small" title="Download JSON" aria-label="Download JSON" data-icon="download"></button>
+          </div>
+        </div>
+        <div class="output-toolbar">
+          <div class="search-box">
+            <span data-icon="search"></span>
+            <input id="search" type="search" placeholder="Search JSON…" aria-label="Search keys and values" autocomplete="off">
+            <kbd aria-hidden="true">/</kbd>
+          </div>
+          <button id="query-toggle" class="button compact" aria-controls="query-panel" aria-expanded="false"><span data-icon="filter"></span>JSONPath</button>
+          <div class="tree-actions" id="tree-actions">
+            <button id="expand" class="icon-button outlined small" title="Expand all" aria-label="Expand all" data-icon="expand"></button>
+            <button id="collapse" class="icon-button outlined small" title="Collapse all" aria-label="Collapse all" data-icon="collapse"></button>
+          </div>
+        </div>
+        <div id="query-panel" class="query-panel" hidden>
+          <form id="query-form">
+            <label class="field-label" for="query-input">JSONPath expression</label>
+            <div class="query-row">
+              <input id="query-input" class="field query-code" placeholder="$.items[*]" autocomplete="off" spellcheck="false" aria-describedby="query-status">
+              <button class="button primary" type="submit">Apply</button>
+              <button id="query-clear" class="icon-button outlined" type="button" title="Clear JSONPath filter" aria-label="Clear JSONPath filter" data-icon="x"></button>
+            </div>
+          </form>
+          <div class="query-options">
+            <details id="query-builder">
+              <summary>Build from an example</summary>
+              <div class="builder-grid">
+                <label class="field-label">Field<select id="query-field" class="field"></select></label>
+                <label class="field-label">Operator<select id="query-operator" class="field">
+                  <option value="field">Select values</option>
+                  <option value="==">Equals</option>
+                  <option value="!=">Does not equal</option>
+                  <option value=">">Greater than</option>
+                  <option value="<">Less than</option>
+                  <option value="exists">Exists</option>
+                </select></label>
+                <label class="field-label">Value<input id="query-value" class="field query-code" spellcheck="false" autocomplete="off"></label>
+                <button id="query-build" class="button" type="button">Build query</button>
+              </div>
+            </details>
+            <button id="query-example" class="text-button" type="button">Try an example</button>
+          </div>
+          <p id="query-status" class="query-status" role="status" hidden></p>
+        </div>
+        <div id="output" class="output-body" role="tabpanel" aria-labelledby="tree-tab" tabindex="0"></div>
+        <div class="panel-footer result-footer">
+          <span id="result-kind"></span>
+          <span id="result-stats" role="status"></span>
+        </div>
+      </section>
+      <div id="drop-overlay" class="drop-overlay" hidden><span data-icon="folder"></span><strong>Drop your JSON file here</strong></div>
+    </div>
+    <footer class="page-footer">
+      <span><span data-icon="shield"></span>Your data stays on this device.</span>
+      <button id="footer-shortcuts" class="footer-button"><span data-icon="keyboard"></span>Keyboard shortcuts</button>
+    </footer>
+  </main>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <div class="dialog-header">
+      <h2 id="dialog-title"></h2>
+      <button id="dialog-close" class="icon-button" aria-label="Close dialog" data-icon="x"></button>
+    </div>
+    <div id="dialog-content"></div>
+  </dialog>
+  <dialog id="schema-dialog" class="schema-dialog" aria-labelledby="schema-title">
+    <div class="dialog-header">
+      <h2 id="schema-title">JSON Schema</h2>
+      <button id="schema-close" class="icon-button" aria-label="Close schema dialog" data-icon="x"></button>
+    </div>
+    <p class="schema-help">Paste a schema or open a local file. For JSON Lines, each record is validated against the schema.</p>
+    <form id="schema-form">
+      <label class="field-label" for="schema-input">Schema document</label>
+      <textarea id="schema-input" class="field schema-input" spellcheck="false" placeholder='{"type": "object", "required": ["id"]}'></textarea>
+      <div class="schema-actions">
+        <button id="schema-open" type="button" class="button"><span data-icon="folder"></span>Open schema</button>
+        <input id="schema-file" type="file" accept=".json,.schema,application/json,text/plain" hidden>
+        <button id="schema-remove" class="button" type="button">Remove schema</button>
+        <button type="submit" class="button primary">Apply schema</button>
+      </div>
+    </form>
+    <p id="schema-edit-error" class="query-status" data-state="error" role="status" hidden></p>
+    <section class="schema-results" aria-labelledby="schema-result-title">
+      <h3 id="schema-result-title">Validation results</h3>
+      <p id="schema-status" role="status"></p>
+      <ul id="schema-errors" class="schema-errors" hidden></ul>
+    </section>
+  </dialog>
+</body>
+</html>
