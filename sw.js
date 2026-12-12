@@ -1,4 +1,5 @@
-const cacheName = `json-studio:${self.registration.scope}:v4`;
+const cacheName = `json-studio:${self.registration.scope}:v5`;
+const manifestUrl = new URL('./manifest.webmanifest', self.registration.scope).href;
 const assets = [
   './', './index.html', './styles.css', './app.js', './json.js', './icons.js',
   './query.js', './schema.js', './vendor.js',
@@ -30,6 +31,20 @@ self.addEventListener('fetch', (event) => {
   if (!urls.has(url.href)) return;
   event.respondWith((async () => {
     const cache = await caches.open(cacheName);
+    if (url.href === manifestUrl) {
+      // Installations and OS file associations should use the live manifest when available.
+      let response;
+      try {
+        response = await fetch(request, { cache: 'no-cache' });
+      } catch {
+        return (await cache.match(manifestUrl)) ?? Response.error();
+      }
+      if (response.ok) {
+        await cache.put(manifestUrl, response.clone());
+        return response;
+      }
+      return (await cache.match(manifestUrl)) ?? response;
+    }
     return (await cache.match(url.href)) ?? fetch(request);
   })());
 });
