@@ -1,4 +1,4 @@
-const cacheName = `json-studio:${self.registration.scope}:v3`;
+const cacheName = `json-studio:${self.registration.scope}:v4`;
 const assets = [
   './', './index.html', './styles.css', './app.js', './json.js', './icons.js',
   './query.js', './schema.js', './vendor.js',
