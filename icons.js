@@ -22,6 +22,7 @@ const shapes = {
   alert: '<circle cx="12" cy="12" r="9"/><path d="M12 8v4m0 4h.01"/>',
   right: '<path d="m9 6 6 6-6 6"/>',
   down: '<path d="m6 9 6 6 6-6"/>',
+  external: '<path d="M13 5h6v6m0-6-9 9m6-1v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1h5"/>',
   x: '<path d="m6 6 12 12M18 6 6 18"/>',
 };
 

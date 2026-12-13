@@ -104,6 +104,10 @@ span[data-icon] { display: inline-flex; flex: 0 0 auto; }
 
 .main { max-width: 1536px; margin: auto; padding: 42px 48px 0; }
 .intro { display: flex; justify-content: space-between; align-items: end; gap: 20px; margin-bottom: 29px; }
+.intro-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+#release-link { display: inline-flex; align-items: center; gap: 4px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); font: 12px/1.1 var(--mono); text-decoration: none; }
+#release-link:hover { color: var(--accent); border-color: var(--accent); }
+#release-link svg { width: 13px; height: 13px; }
 h1, h2, p { margin: 0; }
 h1 { font-size: 36px; line-height: 1.17; font-weight: 720; letter-spacing: -1.25px; }
 .intro p { margin-top: 8px; color: var(--muted); font-size: 14px; }
