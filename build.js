@@ -25,6 +25,12 @@ const licenses = await Promise.all(Object.entries(packages)
 await writeFile('public/vendor-LICENSES.txt', licenses.join('\n\n---\n\n') + '\n');
 
 const { version } = packages[''];
+const indexPath = 'public/index.html';
+const index = await readFile(indexPath, 'utf8');
+const releaseLink = /(<a id="release-link" href="[^"]+\/releases\/tag\/)v[^"]+("[^>]*>)v[^<]+/;
+if (!releaseLink.test(index)) throw new Error('Missing version link on the app page.');
+await writeFile(indexPath, index.replace(releaseLink, (_, url, attributes) => `${url}v${version}${attributes}v${version}`));
+
 const workerPath = 'public/sw.js';
 const previousWorker = await readFile(workerPath, 'utf8');
 const buildStamp = /^const buildId = '[^']+';/m;

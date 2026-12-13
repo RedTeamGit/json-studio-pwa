@@ -35,6 +35,8 @@ GitHub Pages serves the `gh-pages` branch. After committing changes to `public` 
 
 ## App updates
 
+The version beside **JSON Viewer** identifies the build you’re running and links to its GitHub release notes.
+
 JSON Studio checks for updates when it opens, regains focus, or comes back online. It also checks periodically while visible. When the update has downloaded, choose **Restart now** to reload with your current document and schema, or **Later** to keep working. A waiting update also takes effect after you close all open JSON Studio tabs and app windows and reopen the app.
 
 The update becomes available when GitHub Pages serves the new build. Installations from before the update prompt was introduced may need one close and reopen. Chrome and Edge manage updates to operating-system file associations separately.
