@@ -40,6 +40,9 @@
   --mono: "IBM Plex Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   --code-size: 13px;
   --code-line: 24px;
+  --code-padding-y: 14px;
+  --active-line-bg: #263750;
+  --active-line-ink: #d7e7ff;
 }
 
 :root[data-theme="light"] {
@@ -67,6 +70,8 @@
   --number: #a24025;
   --literal: #7543a4;
   --punctuation: #5b6882;
+  --active-line-bg: #deebff;
+  --active-line-ink: #214b8a;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -129,11 +134,18 @@ h1 { font-size: 36px; line-height: 1.17; font-weight: 720; letter-spacing: -1.25
 .editor-body { display: flex; flex: 1; min-height: 0; background: var(--editor); }
 .gutter { flex: 0 0 auto; min-width: 49px; padding: 14px 11px 14px 12px; text-align: right; white-space: pre; font: var(--code-size)/var(--code-line) var(--mono); color: var(--quiet); overflow: hidden; user-select: none; border-right: 1px solid var(--line); }
 .editor-stack { position: relative; flex: 1; min-width: 0; }
-.editor-layer { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; border: 0; padding: 14px 16px; font: var(--code-size)/var(--code-line) var(--mono); white-space: pre; font-variant-ligatures: none; tab-size: 2; }
+.editor-layer { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; border: 0; padding: var(--code-padding-y) 16px; font: var(--code-size)/var(--code-line) var(--mono); white-space: pre; font-variant-ligatures: none; tab-size: 2; }
 .highlight { overflow: hidden; pointer-events: none; color: var(--text); }
+.highlight.has-active-line {
+  background-image: linear-gradient(var(--active-line-bg), var(--active-line-bg));
+  background-repeat: no-repeat;
+  background-size: 100% var(--code-line);
+  background-position: 0 calc(var(--code-padding-y) + var(--active-line-index) * var(--code-line) - var(--editor-scroll-top));
+}
+.active-line-number { background: var(--active-line-bg); color: var(--active-line-ink); border-radius: 4px; }
 .input { overflow: auto; resize: none; background: transparent; color: transparent; caret-color: var(--text); border-radius: 0; }
 .input::placeholder { color: var(--quiet); }
-.input::selection { color: transparent; background: #6487d04d; }
+.input::selection { color: #fff; background: #305caf; }
 .input:focus { outline: none; }
 .editor-body:focus-within { box-shadow: inset 0 0 0 1px var(--guide); }
 .token-key { color: var(--key); }
@@ -210,10 +222,21 @@ kbd { min-width: 20px; padding: 0 4px; height: 20px; display: inline-flex; align
 .tree-group { margin: 0 0 0 13px; padding: 0 0 0 14px; border-left: 1px solid var(--guide); }
 .tree-row { min-height: 22px; display: flex; align-items: center; text-align: left; width: 100%; border: 0; border-radius: 5px; padding: 0 7px; background: transparent; color: inherit; font: inherit; white-space: pre; }
 .tree-row:hover { background: var(--control); }
+.tree-row[aria-current="true"] { background: var(--accent-bg); box-shadow: inset 2px 0 var(--accent); }
 .tree-row:focus-visible { outline-offset: -2px; }
 .tree-toggle { width: 18px; margin-right: 4px; flex: 0 0 auto; display: inline-flex; justify-content: center; color: var(--quiet); }
 .tree-toggle svg { width: 12px; height: 12px; }
 .tree-value { white-space: pre; }
+.tree:has(.search-result) { width: 100%; }
+.tree-entry { display: flex; align-items: flex-start; }
+.search-result .tree-row { min-width: 0; flex-wrap: wrap; white-space: pre-wrap; overflow-wrap: anywhere; }
+.search-result .tree-row span { min-width: 0; white-space: inherit; }
+.reveal, .raw-hit { border: 0; background: transparent; padding: 0; color: inherit; font: inherit; }
+.reveal { display: grid; place-items: center; min-width: 22px; height: 22px; border-radius: 4px; }
+.reveal:hover, .reveal[aria-pressed=true] { background: var(--accent-bg); color: var(--accent); }
+.source-line, .raw-hit::before { color: var(--accent); font-size: 11px; margin-right: 8px; }
+.raw-hit::before { content: 'L' attr(data-line); margin-left: 4px; }
+.raw-output:has(.raw-hit) { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .tree-count { padding: 0 5px; margin-left: 8px; border-radius: 4px; background: var(--control); color: var(--muted); font-size: 10px; line-height: 17px; }
 .raw-output { min-width: max-content; padding: 2px 7px; margin: 0; font: var(--code-size)/var(--code-line) var(--mono); white-space: pre; }
 mark { border-radius: 2px; color: var(--text); background: var(--accent-bg); box-shadow: 0 1px var(--accent); }
@@ -273,6 +296,7 @@ dialog::backdrop { background: #0008; }
   #query-toggle { padding-inline: 6px; }
 }
 @media (forced-colors: active) {
+  .active-line-number { color: Highlight; outline: 1px solid Highlight; outline-offset: -1px; }
   .highlight { visibility: hidden; }
   .input { color: CanvasText; }
   .input::selection { color: HighlightText; background: Highlight; }

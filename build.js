@@ -12,6 +12,17 @@ await build({
   outfile: 'public/vendor.js',
 });
 
+// Classic scripts can load from disk in browsers that block local module imports.
+await build({
+  entryPoints: ['public/app.js'],
+  bundle: true,
+  format: 'iife',
+  target: 'es2022',
+  minify: true,
+  legalComments: 'inline',
+  outfile: 'public/app.bundle.js',
+});
+
 const { packages } = JSON.parse(await readFile('package-lock.json', 'utf8'));
 const licenses = await Promise.all(Object.entries(packages)
   .filter(([path, metadata]) => path && !metadata.dev)

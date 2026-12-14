@@ -7,6 +7,8 @@ JSON Studio is a browser-based JSON viewer and editor with a searchable tree, sy
 Open or drop a `.jsonl` or `.ndjson` file, or paste multiple JSON records on separate lines. The tree numbers records by source line. Formatting, copying, and exporting keep one record per line.
 
 - **JSONC** accepts comments and trailing commas. Formatting and minifying preserve comments. Use the input format selector to enforce strict JSON when needed.
+- **Editor and tree** stay in sync. Select text or place the caret in the editor to reveal its tree node. Click a tree row to select its source, or use the arrow beside it to expand or collapse the branch.
+- **Search** shows original editor line numbers in Tree and Raw. Click a tree result or highlighted Raw match to select it in the editor. Use the arrow beside a branch to reveal its full contents, then click again to return to matches only.
 - **JSONPath** filters the tree and Raw view using RFC 9535 expressions. Text search works within the filtered output. Open **Build from an example** to select a field, operator, and comparison value. JSON Lines records are queried as a single array. Copy and download export the full document.
 - **Schema** validates against a pasted or local JSON Schema. Draft 2020-12 is the default and draft-07 is supported when declared. JSON Lines errors include the source record line. References must resolve within the loaded schema or a bundled standard meta-schema.
 
@@ -23,7 +25,7 @@ Use **Open file** or drag and drop in browsers without OS file handling. [Browse
 
 ## Run locally
 
-Run `npm start` with Node.js, then open http://localhost:4173. The browser bundle is included in `public`. To rebuild it after updating dependencies, run `npm ci` and `npm run build`.
+Open `public/index.html` directly in a browser and keep it alongside the other files in `public`. For PWA installation and automatic updates, run `npm start` with Node.js and open http://localhost:4173, or use the hosted app. The browser bundle is included in `public`. After changing the app or its dependencies, run `npm run build` to refresh it.
 
 ## Deploy
 

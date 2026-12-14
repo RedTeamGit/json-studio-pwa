@@ -12,7 +12,7 @@ export function restoreRestartState() {
 }
 
 export async function setupUpdates(snapshot) {
-  if (!('serviceWorker' in navigator)) return;
+  if (location.protocol === 'file:' || !('serviceWorker' in navigator)) return;
 
   const serviceWorker = navigator.serviceWorker;
   const notice = document.getElementById('update-notice');
