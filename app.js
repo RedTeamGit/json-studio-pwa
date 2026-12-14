@@ -3,6 +3,7 @@ import { icon } from './icons.js';
 import { buildExampleQuery, exampleContext, selectNodes } from './query.js';
 import { compileSchema, validateDocument } from './schema.js';
 import { restoreRestartState, setupUpdates } from './updates.js';
+import { openDocumentStore, restoreDocument, saveDocument } from './document-store.js';
 
 const sample = {
   name: 'JSON Studio',
@@ -31,6 +32,7 @@ const resultKind = byId('result-kind');
 const resultStats = byId('result-stats');
 const search = byId('search');
 const filePicker = byId('file');
+const reloadFileButton = byId('reload-file');
 const dialog = byId('dialog');
 const treeTab = byId('tree-tab');
 const rawTab = byId('raw-tab');
@@ -130,6 +132,13 @@ function revealEditorNode() {
 }
 let mode = 'tree';
 let fileName = 'document.json';
+let loadedFile = false;
+let fileHandle = null;
+let edited = false;
+let documentDatabase;
+let reselectRevision = null;
+let recoveryUnavailable = false;
+let pendingDocument = null;
 let importRevision = 0;
 let installPrompt;
 let toastTimer;
@@ -145,6 +154,71 @@ function storage(key, value) {
     localStorage.setItem(key, value);
   } catch {
     // Editing also works when browser storage is unavailable or full.
+  }
+}
+
+function persistDocument() {
+  const snapshot = { source: input.value, fileName, format: formatControl.value, loadedFile, fileHandle, edited, savedAt: performance.timeOrigin + performance.now() };
+  const saveFallback = () => {
+    try {
+      saveFallbackDocument(snapshot);
+      recoveryUnavailable = false;
+    } catch {
+      if (!recoveryUnavailable) {
+        recoveryUnavailable = true;
+        toast('This document could not be saved for reload. Download a copy before closing.');
+      }
+    }
+  };
+  if (!documentDatabase) {
+    saveFallback();
+    return Promise.resolve();
+  }
+  pendingDocument = snapshot;
+  return saveDocument(documentDatabase, snapshot).then(() => {
+    recoveryUnavailable = false;
+  }).catch(async (error) => {
+    if (snapshot.fileHandle && error?.name === 'DataCloneError') {
+      try {
+        await saveDocument(documentDatabase, { ...snapshot, fileHandle: null });
+        recoveryUnavailable = false;
+        return;
+      } catch {
+        // Fall back to local storage below.
+      }
+    }
+    saveFallback();
+  }).finally(() => {
+    if (pendingDocument === snapshot) pendingDocument = null;
+  });
+}
+
+function saveFallbackDocument(snapshot) {
+  localStorage.setItem('json-studio-document', JSON.stringify({ ...snapshot, fileHandle: null }));
+}
+
+window.addEventListener('pagehide', () => {
+  if (!pendingDocument) return;
+  try {
+    saveFallbackDocument(pendingDocument);
+  } catch {
+    // Large documents use IndexedDB, since they may not fit in local storage.
+  }
+});
+
+async function getSavedDocument() {
+  let fallback;
+  try {
+    fallback = JSON.parse(storage('json-studio-document') ?? 'null');
+  } catch {
+    // Continue with IndexedDB if the fallback cannot be decoded.
+  }
+  try {
+    documentDatabase = await openDocumentStore();
+    const saved = await restoreDocument(documentDatabase);
+    return (fallback?.savedAt ?? 0) > (saved?.savedAt ?? 0) ? fallback : saved;
+  } catch {
+    return fallback;
   }
 }
 
@@ -299,7 +373,7 @@ function update(resetTree = false) {
   evaluateQuery();
   updateSchemaResults();
   renderOutput();
-  storage('json-studio-source', source);
+  return persistDocument();
 }
 
 function treeRow(node, isOpen, query, visibleChildren, full) {
@@ -469,45 +543,116 @@ function useMode(next) {
   output.scrollLeft = 0;
 }
 
-function setSource(source, name, format = 'auto') {
+function setSource(source, name, format = 'auto', file = {}) {
   importRevision++;
   fileName = name;
-  storage('json-studio-filename', name);
+  loadedFile = Boolean(file.loadedFile);
+  fileHandle = file.fileHandle ?? null;
+  edited = Boolean(file.edited);
+  reloadFileButton.disabled = !loadedFile;
+  reloadFileButton.title = loadedFile ? `Reload ${fileName} from disk` : 'Reload file from disk';
   search.value = '';
   queryInput.value = '';
   expression = '';
   formatControl.value = Object.hasOwn(formatLabels, format) ? format : 'auto';
-  storage('json-studio-format', formatControl.value);
   input.value = source;
   input.scrollTop = 0;
   input.scrollLeft = 0;
-  update(true);
+  const saved = update(true);
   output.scrollTop = 0;
   output.scrollLeft = 0;
+  return saved;
 }
 
 function reformat(compact) {
   if (!model) return;
   const formatted = formatDocument(model, compact);
   if (formatted === input.value) return;
+  importRevision++;
+  edited = true;
   const position = Math.min(input.selectionStart, formatted.length);
   input.value = formatted;
   input.setSelectionRange(position, position);
   update();
 }
 
-async function readFile(fileOrHandle) {
+async function readFile(fileOrHandle, reload = false) {
   if (!fileOrHandle) return;
   const revision = ++importRevision;
   try {
-    const file = 'getFile' in fileOrHandle ? await fileOrHandle.getFile() : fileOrHandle;
+    const handle = 'getFile' in fileOrHandle ? fileOrHandle : null;
+    const file = handle ? await handle.getFile() : fileOrHandle;
     const source = await file.text();
     if (revision !== importRevision) return;
-    setSource(source, file.name);
-    toast(`Opened ${file.name}`);
+    let saved;
+    if (reload) {
+      fileHandle = handle;
+      edited = false;
+      const caret = input.selectionStart;
+      input.value = source;
+      input.setSelectionRange(caret, caret);
+      saved = update();
+    } else {
+      saved = setSource(source, file.name, 'auto', { loadedFile: true, fileHandle: handle });
+    }
+    const currentRevision = importRevision;
+    await saved;
+    if (currentRevision === importRevision && !recoveryUnavailable) {
+      toast(`${reload ? 'Reloaded' : 'Opened'} ${file.name}`);
+    }
   } catch {
-    if (revision === importRevision) toast('Could not read this file.');
+    if (revision === importRevision) {
+      if (reload && fileHandle) {
+        fileHandle = null;
+        persistDocument();
+        toast('Could not read the original file. Click Reload file again to select it.');
+      } else {
+        toast('Could not read this file.');
+      }
+    }
   }
+}
+
+async function openFile() {
+  const revision = ++importRevision;
+  reselectRevision = null;
+  if (window.showOpenFilePicker && location.protocol !== 'file:') {
+    try {
+      const [handle] = await window.showOpenFilePicker({
+        types: [{ description: 'JSON files', accept: { 'application/json': ['.json', '.jsonc', '.jsonl', '.ndjson'] } }],
+      });
+      if (revision === importRevision) readFile(handle);
+      return;
+    } catch (error) {
+      if (error.name === 'AbortError' || revision !== importRevision) return;
+    }
+  }
+  filePicker.click();
+}
+
+async function reloadFile() {
+  if (!loadedFile || (edited && !window.confirm(`Reload ${fileName} and discard your editor changes?`))) return;
+  const revision = ++importRevision;
+  if (fileHandle) {
+    try {
+      if (await fileHandle.requestPermission({ mode: 'read' }) === 'granted') {
+        if (revision === importRevision) await readFile(fileHandle, true);
+        return;
+      }
+    } catch {
+      // Some browsers require the user to select the file again.
+    }
+  }
+  if (revision !== importRevision) return;
+  if (fileHandle && navigator.userActivation?.isActive === false) {
+    fileHandle = null;
+    persistDocument();
+    toast(`Click Reload file again to select ${fileName}.`);
+    return;
+  }
+  reselectRevision = revision;
+  toast(`Select ${fileName} again to reload it from disk.`);
+  filePicker.click();
 }
 
 function toast(message) {
@@ -737,7 +882,6 @@ async function install() {
 
 for (const target of document.querySelectorAll('[data-icon]')) target.append(icon(target.dataset.icon));
 formatControl.addEventListener('change', () => {
-  storage('json-studio-format', formatControl.value);
   update(true);
 });
 byId('query-toggle').addEventListener('click', () => {
@@ -816,10 +960,20 @@ byId('schema-remove').addEventListener('click', () => {
   setSchemaMessage('');
   updateSchemaResults();
 });
-byId('open').addEventListener('click', () => filePicker.click());
+byId('open').addEventListener('click', openFile);
+reloadFileButton.addEventListener('click', reloadFile);
+filePicker.addEventListener('cancel', () => { reselectRevision = null; });
 filePicker.addEventListener('change', () => {
-  readFile(filePicker.files[0]);
+  const file = filePicker.files[0];
+  const reselect = reselectRevision;
+  reselectRevision = null;
   filePicker.value = '';
+  if (!file || (reselect !== null && reselect !== importRevision)) return;
+  if (reselect !== null && file.name !== fileName) {
+    toast(`Choose ${fileName} to reload it, or use Open file for a different document.`);
+    return;
+  }
+  readFile(file, reselect !== null);
 });
 byId('sample').addEventListener('click', () => {
   setSource(sampleText, 'sample.json');
@@ -840,6 +994,7 @@ byId('footer-shortcuts').addEventListener('click', showShortcuts);
 byId('dialog-close').addEventListener('click', () => dialog.close());
 input.addEventListener('input', () => {
   importRevision++;
+  edited = true;
   update();
 });
 input.addEventListener('scroll', syncScroll);
@@ -914,7 +1069,7 @@ document.addEventListener('keydown', (event) => {
   const isTyping = event.target.matches('input, textarea, [contenteditable="true"]');
   if (shortcut && !event.altKey && event.key.toLowerCase() === 'o') {
     event.preventDefault();
-    filePicker.click();
+    openFile();
   } else if (shortcut && !event.altKey && event.key === 'Enter') {
     event.preventDefault();
     reformat(false);
@@ -960,24 +1115,34 @@ setTheme(storage('json-studio-theme') === 'light' ? 'light' : 'dark');
 if (location.protocol === 'file:' || window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) {
   byId('install').hidden = true;
 }
-const restarted = restoreRestartState();
-const savedSource = restarted?.source ?? storage('json-studio-source');
-const savedSchema = restarted?.schema ?? storage('json-studio-schema');
-if (savedSchema) {
-  try {
-    schemaValidator = compileSchema(savedSchema);
-    activeSchemaSource = savedSchema;
-  } catch (error) {
-    setSchemaMessage(error.message);
+async function restoreWorkspace() {
+  const revision = importRevision;
+  const restarted = restoreRestartState();
+  const saved = await getSavedDocument();
+  const savedSchema = restarted?.schema ?? storage('json-studio-schema');
+  if (savedSchema && !schemaValidator) {
+    try {
+      schemaValidator = compileSchema(savedSchema);
+      activeSchemaSource = savedSchema;
+    } catch (error) {
+      setSchemaMessage(error.message);
+    }
   }
-}
-byId('schema-input').value = restarted?.schemaDraft ?? savedSchema ?? '';
-setSource(
-  savedSource ?? sampleText,
-  restarted?.fileName ?? storage('json-studio-filename') ?? (savedSource == null ? 'sample.json' : 'document.json'),
-  restarted?.format ?? storage('json-studio-format') ?? 'auto',
-);
-if (restarted) {
+  if (revision !== importRevision) return;
+  byId('schema-input').value = restarted?.schemaDraft ?? savedSchema ?? '';
+  const source = restarted?.source ?? saved?.source ?? storage('json-studio-source');
+  const name = restarted?.fileName ?? saved?.fileName ?? storage('json-studio-filename');
+  setSource(
+    source ?? sampleText,
+    name ?? (source == null ? 'sample.json' : 'document.json'),
+    restarted?.format ?? saved?.format ?? storage('json-studio-format') ?? 'auto',
+    {
+      loadedFile: restarted?.loadedFile ?? saved?.loadedFile ?? Boolean(name && name !== 'sample.json' && name !== 'document.json'),
+      fileHandle: name === saved?.fileName ? saved?.fileHandle : null,
+      edited: restarted?.edited ?? saved?.edited,
+    },
+  );
+  if (!restarted) return;
   storage('json-studio-schema', activeSchemaSource);
   input.setSelectionRange(restarted.selectionStart, restarted.selectionEnd);
   search.value = restarted.search;
@@ -989,12 +1154,16 @@ if (restarted) {
   evaluateQuery();
   useMode(restarted.mode === 'raw' ? 'raw' : 'tree');
 }
-window.launchQueue?.setConsumer(({ files = [] }) => {
+const workspaceReady = restoreWorkspace();
+window.launchQueue?.setConsumer(async ({ files = [] }) => {
+  await workspaceReady;
   readFile(files[0]);
 });
 setupUpdates(() => ({
   source: input.value,
   fileName,
+  loadedFile,
+  edited,
   format: formatControl.value,
   selectionStart: input.selectionStart,
   selectionEnd: input.selectionEnd,
