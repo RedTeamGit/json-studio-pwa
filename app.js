@@ -25,6 +25,7 @@ const sampleText = JSON.stringify(sample, null, 2);
 const byId = (id) => document.getElementById(id);
 const input = byId('input');
 const highlight = byId('highlight');
+const lineNumbers = byId('line-numbers');
 const output = byId('output');
 const resultKind = byId('result-kind');
 const resultStats = byId('result-stats');
@@ -41,6 +42,92 @@ const formatLabels = { auto: 'JSON', json: 'JSON', jsonc: 'JSONC', jsonl: 'JSON 
 
 let model = null;
 let expanded = new Set();
+const revealed = new Set();
+let lineStarts = [];
+let activeLineNumber = null;
+let activeNodeId = null;
+let editorPath = new Set();
+
+function sourceLine(offset) {
+  let low = 0, high = lineStarts.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (lineStarts[mid] <= offset) low = mid + 1;
+    else high = mid;
+  }
+  return low;
+}
+
+function linkSource(button, offset, length) {
+  button.type = 'button';
+  button.dataset.offset = offset;
+  button.dataset.length = length;
+  button.dataset.line = sourceLine(offset);
+  button.title = 'Go to source line ' + button.dataset.line;
+}
+
+function jumpToSource(button) {
+  const offset = Number(button.dataset.offset);
+  const line = Number(button.dataset.line);
+  const style = getComputedStyle(input);
+  const ruler = element('span', 'editor-layer');
+  ruler.style.cssText = 'position:absolute;visibility:hidden;width:max-content;height:auto;padding:0';
+  ruler.textContent = input.value.slice(lineStarts[line - 1], offset);
+  document.body.append(ruler);
+  const x = ruler.getBoundingClientRect().width;
+  ruler.remove();
+  input.focus({ preventScroll: true });
+  input.setSelectionRange(offset, offset + Number(button.dataset.length));
+  input.scrollTop = (line - 0.5) * parseFloat(style.lineHeight) + parseFloat(style.paddingTop) - input.clientHeight / 2;
+  input.scrollLeft = x - input.clientWidth / 3;
+  syncScroll();
+  input.scrollIntoView({ block: 'nearest' });
+}
+
+function markActiveNode(id) {
+  activeNodeId = id;
+  output.querySelector('[aria-current="true"]')?.removeAttribute('aria-current');
+  const row = output.querySelector(`[data-tree-id="${id}"]`);
+  row?.setAttribute('aria-current', 'true');
+  return row;
+}
+
+function revealEditorNode() {
+  syncActiveLine();
+  if (!model) return;
+  const { selectionStart: start, selectionEnd: end } = input;
+  let node = model.root;
+  editorPath = new Set([node.id]);
+  while (node.children?.length) {
+    expanded.add(node.id);
+    const children = node.children;
+    let low = 0;
+    let high = children.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      const child = children[middle];
+      if ((child.keyStart ?? child.start) <= start) low = middle + 1;
+      else high = middle;
+    }
+    const child = children[low - 1];
+    if (!child || end > child.end || start === child.end) break;
+    node = child;
+    editorPath.add(node.id);
+  }
+  activeNodeId = node.id;
+  if (mode === 'raw') useMode('tree');
+  else renderOutput();
+  const row = markActiveNode(node.id);
+  if (!row) return;
+  const bounds = output.getBoundingClientRect();
+  const target = row.getBoundingClientRect();
+  if (target.top < bounds.top || target.bottom > bounds.bottom) {
+    output.scrollTop += target.top - bounds.top - (bounds.height - target.height) / 2;
+  }
+  if (target.left < bounds.left || target.left >= bounds.right) {
+    output.scrollLeft += target.left - bounds.left - 30;
+  }
+}
 let mode = 'tree';
 let fileName = 'document.json';
 let importRevision = 0;
@@ -68,7 +155,7 @@ function element(tag, className, content) {
   return node;
 }
 
-function markMatches(node, text, query) {
+function markMatches(node, text, query, sourceOffset) {
   if (!query) {
     node.append(text);
     return 0;
@@ -78,7 +165,14 @@ function markMatches(node, text, query) {
   let found = lower.indexOf(query);
   let count = 0;
   while (found >= 0) {
-    node.append(text.slice(start, found), element('mark', '', text.slice(found, found + query.length)));
+    const mark = element('mark', '', text.slice(found, found + query.length));
+    let target = mark;
+    if (sourceOffset !== undefined) {
+      target = element('button', 'raw-hit');
+      linkSource(target, sourceOffset + found, query.length);
+      target.append(mark);
+    }
+    node.append(text.slice(start, found), target);
     start = found + query.length;
     found = lower.indexOf(query, start);
     count++;
@@ -87,14 +181,25 @@ function markMatches(node, text, query) {
   return count;
 }
 
+// Formatting changes whitespace and adds wrapper punctuation for JSONPath results.
+function* sourceOffsets() {
+  for (const node of selection ?? [model.root]) {
+    const start = node.start ?? 0;
+    const tokens = node === model.root && model.tokens ? model.tokens : tokenize(model.source.slice(start, node.end));
+    for (const token of tokens) if (token.type !== 'punctuation') yield start + token.index;
+  }
+}
+
 function highlighted(source, tokens, query = '') {
+  const offsets = query && sourceOffsets();
   const fragment = document.createDocumentFragment();
   let offset = 0;
   let matches = 0;
   for (const { value, type, index } of tokens) {
     if (offset < index) fragment.append(source.slice(offset, index));
     const token = element('span', `token-${type}`);
-    matches += markMatches(token, value, type === 'punctuation' ? '' : query);
+    const searchable = query && type !== 'punctuation';
+    matches += markMatches(token, value, searchable ? query : '', searchable ? offsets.next().value : undefined);
     fragment.append(token);
     offset = index + value.length;
   }
@@ -109,6 +214,21 @@ function syncScroll() {
   highlight.scrollTop = input.scrollTop;
   highlight.scrollLeft = input.scrollLeft;
   byId('gutter').scrollTop = input.scrollTop;
+  syncActiveLine();
+}
+
+function syncActiveLine() {
+  const hasSource = input.value.length > 0;
+  const index = sourceLine(input.selectionStart) - 1;
+  const current = hasSource ? lineNumbers.children[index] : null;
+  if (activeLineNumber !== current) {
+    activeLineNumber?.classList.remove('active-line-number');
+    activeLineNumber = current;
+    activeLineNumber?.classList.add('active-line-number');
+  }
+  highlight.classList.toggle('has-active-line', Boolean(current));
+  highlight.style.setProperty('--active-line-index', index);
+  highlight.style.setProperty('--editor-scroll-top', `${input.scrollTop}px`);
 }
 
 function setDefaultExpansion() {
@@ -124,17 +244,22 @@ function setDefaultExpansion() {
 }
 
 function update(resetTree = false) {
+  revealed.clear();
+  activeNodeId = null;
+  editorPath.clear();
   const source = input.value;
+  lineStarts = [0];
+  for (let i = 0; i < source.length; i++) if (source[i] === '\n') lineStarts.push(i + 1);
   const tokens = tokenize(source);
   highlight.replaceChildren(highlighted(source, tokens).fragment);
-  const lines = source.split('\n').length;
-  const numbers = byId('line-numbers');
-  if (Number(numbers.dataset.count) !== lines) {
-    numbers.textContent = Array.from({ length: lines }, (_, index) => index + 1).join('\n');
-    numbers.dataset.count = lines;
+  const lines = lineStarts.length;
+  if (lineNumbers.children.length !== lines) {
+    const numbers = document.createDocumentFragment();
+    for (let line = 1; line <= lines; line++) numbers.append(element('div', '', line));
+    lineNumbers.replaceChildren(numbers);
   }
   // Keep the gutter scrollable through the last line even with a horizontal scrollbar.
-  numbers.style.paddingBottom = `${input.offsetHeight - input.clientHeight}px`;
+  lineNumbers.style.paddingBottom = `${input.offsetHeight - input.clientHeight}px`;
   syncScroll();
 
   const previousModel = model;
@@ -177,18 +302,42 @@ function update(resetTree = false) {
   storage('json-studio-source', source);
 }
 
-function treeRow(node, isOpen, query, visibleChildren) {
+function treeRow(node, isOpen, query, visibleChildren, full) {
   const canExpand = Boolean(node.children?.length);
   const interactive = canExpand && !query && selection === null;
-  const row = element(interactive ? 'button' : 'div', 'tree-row');
+  const row = element('button', 'tree-row');
+  row.dataset.treeId = node.id;
+  if (node.id === activeNodeId) row.setAttribute('aria-current', 'true');
+  const start = node.keyStart ?? node.start ?? 0;
+  linkSource(row, start, (node.end ?? model.source.length) - start);
+  if (query && node.start !== undefined) {
+    const keyIndex = node.keyStart === undefined ? -1 : node.key.toLowerCase().indexOf(query);
+    const valueIndex = node.children ? -1 : node.value.toLowerCase().indexOf(query);
+    const offset = keyIndex >= 0 ? node.keyStart + keyIndex : node.start + Math.max(0, valueIndex);
+    linkSource(row, offset, keyIndex >= 0 || valueIndex >= 0 ? query.length : node.value.length);
+    row.classList.add('search-row');
+    row.append(element('span', 'source-line', 'L' + row.dataset.line));
+  }
   const toggle = element('span', 'tree-toggle');
   if (interactive) {
-    row.type = 'button';
-    row.dataset.node = node.id;
-    row.setAttribute('aria-expanded', String(isOpen));
+    const expand = element('button', 'reveal');
+    expand.type = 'button';
+    expand.dataset.node = node.id;
+    expand.setAttribute('aria-expanded', String(isOpen));
+    expand.setAttribute('aria-label', isOpen ? 'Collapse node' : 'Expand node');
+    expand.append(icon(isOpen ? 'down' : 'right'));
+    toggle.append(expand);
   }
-  if (canExpand) toggle.append(icon(isOpen ? 'down' : 'right'));
-  row.append(toggle);
+  if (canExpand && query && !full) {
+    const reveal = element('button', 'reveal');
+    reveal.type = 'button';
+    reveal.dataset.reveal = node.id;
+    reveal.title = revealed.has(node.id) ? 'Show matches only' : 'Show full contents';
+    reveal.setAttribute('aria-label', reveal.title);
+    reveal.setAttribute('aria-pressed', String(revealed.has(node.id)));
+    reveal.append(icon(revealed.has(node.id) ? 'down' : 'right'));
+    toggle.append(reveal);
+  } else if (canExpand && !query && !interactive) toggle.append(icon(isOpen ? 'down' : 'right'));
   if (node.key !== null) {
     const key = element('span', node.key[0] === '"' ? 'token-key' : 'token-punctuation');
     markMatches(key, node.key, query);
@@ -208,7 +357,9 @@ function treeRow(node, isOpen, query, visibleChildren) {
     markMatches(value, node.value, query);
     row.append(value);
   }
-  return row;
+  const wrapper = element('div', query ? 'tree-entry search-result' : 'tree-entry');
+  wrapper.append(toggle, row);
+  return wrapper;
 }
 
 function emptyOutput(title, description, symbol) {
@@ -236,31 +387,31 @@ function filterTree(query) {
     const match = inScope && (!query || node.key?.toLowerCase().includes(query)
       || (!node.children && node.value.toLowerCase().includes(query)));
     if (match) matches++;
-    if (match || node.children?.some((child) => visible.has(child.id))) visible.add(node.id);
+    if (match || editorPath.has(node.id) || node.children?.some((child) => visible.has(child.id))) visible.add(node.id);
   }
   return { visible, matches };
 }
 
 function renderTree(query) {
   const filter = query || selection !== null ? filterTree(query) : null;
-  if (filter && !filter.matches) {
+  if (filter && !filter.matches && !editorPath.size) {
     emptyOutput('No matching keys or values', 'Try a different search term.', 'search');
     return 0;
   }
   const tree = element('div', 'tree');
   const pending = [{ node: model.root, parent: tree }];
   while (pending.length) {
-    const { node, parent } = pending.pop();
-    if (filter && !filter.visible.has(node.id)) continue;
-    const children = filter ? node.children?.filter((child) => filter.visible.has(child.id)) : node.children;
+    const { node, parent, full } = pending.pop();
+    const showAll = full || (query && revealed.has(node.id));
+    const children = filter && !showAll ? node.children?.filter((child) => filter.visible.has(child.id)) : node.children;
     const isOpen = Boolean(children?.length && (filter || expanded.has(node.id)));
-    parent.append(treeRow(node, isOpen, query, children?.length));
+    parent.append(treeRow(node, isOpen, query, children?.length, full));
     if (!isOpen) continue;
     const group = element('div', 'tree-group');
     const close = element('div', 'tree-row');
     close.append(element('span', 'tree-toggle'), node.type === 'object' ? '}' : ']');
     parent.append(group, close);
-    for (let index = children.length - 1; index >= 0; index--) pending.push({ node: children[index], parent: group });
+    for (let index = children.length - 1; index >= 0; index--) pending.push({ node: children[index], parent: group, full: showAll });
   }
   output.replaceChildren(tree);
   return filter?.matches ?? model.count;
@@ -283,7 +434,7 @@ function renderOutput() {
   }
   const kind = model.kind !== 'json' ? formatLabels[model.kind] : model.root.type[0].toUpperCase() + model.root.type.slice(1);
   resultKind.append(icon('braces'), kind);
-  if (selection?.length === 0) {
+  if (selection?.length === 0 && (mode === 'raw' || !editorPath.size)) {
     emptyOutput('No JSONPath results', 'Try a different expression or clear the filter.', 'filter');
     resultStats.textContent = '0 results';
     return;
@@ -376,6 +527,8 @@ function setQueryStatus(message, state = 'ready') {
 }
 
 function evaluateQuery() {
+  editorPath.clear();
+  revealed.clear();
   selection = null;
   const emptyMessage = model ? '' : 'Load valid JSON to run a query.';
   setQueryStatus(emptyMessage);
@@ -690,6 +843,14 @@ input.addEventListener('input', () => {
   update();
 });
 input.addEventListener('scroll', syncScroll);
+input.addEventListener('select', syncActiveLine);
+input.addEventListener('pointerup', () => requestAnimationFrame(() => {
+  if (document.activeElement === input) revealEditorNode();
+}));
+input.addEventListener('keyup', (event) => {
+  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key)
+    || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a')) revealEditorNode();
+});
 if ('ResizeObserver' in window) {
   new ResizeObserver(() => {
     byId('line-numbers').style.paddingBottom = `${input.offsetHeight - input.clientHeight}px`;
@@ -697,6 +858,8 @@ if ('ResizeObserver' in window) {
   }).observe(input);
 }
 search.addEventListener('input', () => {
+  revealed.clear();
+  editorPath.clear();
   renderOutput();
   output.scrollTop = 0;
 });
@@ -721,6 +884,21 @@ byId('collapse').addEventListener('click', () => {
   output.scrollTop = 0;
 });
 output.addEventListener('click', (event) => {
+  const reveal = event.target.closest('[data-reveal]');
+  if (reveal) {
+    const id = Number(reveal.dataset.reveal);
+    if (revealed.has(id)) revealed.delete(id);
+    else revealed.add(id);
+    renderOutput();
+    output.querySelector(`[data-reveal="${id}"]`)?.focus({ preventScroll: true });
+    return;
+  }
+  const hit = event.target.closest('[data-offset]');
+  if (hit) {
+    if (hit.dataset.treeId !== undefined) markActiveNode(Number(hit.dataset.treeId));
+    jumpToSource(hit);
+    return;
+  }
   const toggle = event.target.closest('[data-node]');
   if (!toggle || search.value.trim()) return;
   const id = Number(toggle.dataset.node);
@@ -779,7 +957,9 @@ document.addEventListener('drop', (event) => {
 });
 
 setTheme(storage('json-studio-theme') === 'light' ? 'light' : 'dark');
-if (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) byId('install').hidden = true;
+if (location.protocol === 'file:' || window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) {
+  byId('install').hidden = true;
+}
 const restarted = restoreRestartState();
 const savedSource = restarted?.source ?? storage('json-studio-source');
 const savedSchema = restarted?.schema ?? storage('json-studio-schema');

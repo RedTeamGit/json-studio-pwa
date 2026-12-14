@@ -1,9 +1,8 @@
-const buildId = '1.2.1+376e4937b872';
+const buildId = '1.2.2+7fc8cde4d42c';
 const cacheName = `json-studio:${self.registration.scope}:${buildId}`;
 const manifestUrl = new URL('./manifest.webmanifest', self.registration.scope).href;
 const assets = [
-  './', './index.html', './styles.css', './app.js', './json.js', './icons.js',
-  './query.js', './schema.js', './updates.js', './vendor.js',
+  './', './index.html', './styles.css', './app.bundle.js',
   './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png',
   './inter.woff2', './ibm-plex-mono.woff2',
 ];

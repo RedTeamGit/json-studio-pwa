@@ -38,11 +38,13 @@ function buildTree(tokens, { start = 0, depth = 0, rootKey = null, offset = 0 } 
   const parents = [];
   let root;
   let key = rootKey;
+  let keyStart;
   let id = start;
   for (const token of tokens) {
     if (token.type === 'comment') continue;
     if (token.type === 'key') {
       key = token.value;
+      keyStart = offset + token.index;
       continue;
     }
     if (token.value === '}' || token.value === ']') {
@@ -54,6 +56,7 @@ function buildTree(tokens, { start = 0, depth = 0, rootKey = null, offset = 0 } 
     const parent = parents.at(-1);
     const node = {
       id: id++,
+      keyStart,
       depth: depth + parents.length,
       key: parent?.type === 'array' ? String(parent.children.length) : key,
       value: token.value,
@@ -66,6 +69,7 @@ function buildTree(tokens, { start = 0, depth = 0, rootKey = null, offset = 0 } 
     else root = node;
     if (group) parents.push(node);
     key = null;
+    keyStart = undefined;
   }
   return { root, count: id - start };
 }
