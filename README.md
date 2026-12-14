@@ -23,6 +23,8 @@ If JSON Studio is missing from **Open with** on Windows, check **Open with → C
 
 Use **Open file** or drag and drop in browsers without OS file handling. [Browser compatibility](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest/Reference/file_handlers#browser_compatibility)
 
+Use **Reload file** in the input toolbar to read the latest contents from disk. JSON Studio asks before replacing edits. If the browser cannot reopen the file directly, select it again in the file picker. The browser or PWA’s own Reload restores the last editor contents, including edits, from local browser storage.
+
 ## Run locally
 
 Open `public/index.html` directly in a browser and keep it alongside the other files in `public`. For PWA installation and automatic updates, run `npm start` with Node.js and open http://localhost:4173, or use the hosted app. The browser bundle is included in `public`. After changing the app or its dependencies, run `npm run build` to refresh it.

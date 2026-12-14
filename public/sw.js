@@ -1,4 +1,4 @@
-const buildId = '1.2.2+7fc8cde4d42c';
+const buildId = '1.2.3+f13bdac62c96';
 const cacheName = `json-studio:${self.registration.scope}:${buildId}`;
 const manifestUrl = new URL('./manifest.webmanifest', self.registration.scope).href;
 const assets = [
